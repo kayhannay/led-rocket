@@ -7,16 +7,16 @@
 )]
 
 use core::cell::RefCell;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use critical_section::Mutex;
 use esp_backtrace as _;
 use esp_hal::delay::Delay;
 use esp_hal::gpio::{Event, Input, InputConfig, Io, Pull};
 use esp_hal::peripherals::Peripherals;
-use esp_hal::{clock::CpuClock, main, rmt::Rmt, time::Rate};
+use esp_hal::{clock::CpuClock, main, rmt::Rmt, time::{Instant, Rate}};
 use esp_hal::{handler, ram};
-use esp_hal_smartled::{SmartLedsAdapter, smart_led_buffer};
+use esp_hal_smartled::{RmtSmartLeds, WS2812_TIMING, buffer_size, color_order};
 use palette::{FromColor, Hsv, Srgb, rgb};
 use smart_leds::SmartLedsWrite;
 use smart_leds::{RGB, RGB8};
@@ -32,6 +32,8 @@ const NUM_ROUNDS: usize = 8;
 
 static BUTTON: Mutex<RefCell<Option<Input>>> = Mutex::new(RefCell::new(None));
 static SHOULD_SWITCH: AtomicBool = AtomicBool::new(false);
+static LAST_PRESS_MS: AtomicU32 = AtomicU32::new(0);
+const DEBOUNCE_MS: u32 = 300;
 
 #[main]
 fn main() -> ! {
@@ -54,18 +56,15 @@ fn main() -> ! {
 
     // Configure RMT (Remote Control Transceiver) peripheral globally
     // <https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/rmt.html>
-    let rmt: Rmt<'_, esp_hal::Blocking> = {
-        let frequency: Rate = { Rate::from_mhz(80) };
-        Rmt::new(peripherals.RMT, frequency)
-    }
-    .expect("Failed to initialize RMT");
+    let frequency: Rate = Rate::from_mhz(80);
+    let rmt: Rmt<'_, esp_hal::Blocking> =
+        Rmt::new(peripherals.RMT, frequency).expect("Failed to initialize RMT");
 
     // We use one of the RMT channels to instantiate a `SmartLedsAdapter` which can
     // be used directly with all `smart_led` implementations
-    let rmt_channel = rmt.channel0;
-    let rmt_buffer = smart_led_buffer!(NUM_LEDS);
-
-    let mut led = SmartLedsAdapter::new(rmt_channel, peripherals.GPIO6, rmt_buffer);
+    let mut led: SmartLedsAdapter<'_> =
+        RmtSmartLeds::new(WS2812_TIMING, rmt.channel0, peripherals.GPIO6, frequency)
+            .expect("Failed to initialize LED driver");
 
     // let mut all_leds: [RGB8; 120] = [RGB8::new(0, 0, 0); 120];
     // led.write(all_leds.iter().cloned())
@@ -92,10 +91,11 @@ fn shoud_switch() -> bool {
     return false;
 }
 
-//const LED_BUFFER_SIZE: usize = NUM_LEDS * 8 * 3 + 1;
-const LED_BUFFER_SIZE: usize = NUM_LEDS * 8 * 3 + 1;
+const LED_BUFFER_SIZE: usize = buffer_size::<RGB8>(NUM_LEDS);
+type SmartLedsAdapter<'d> =
+    RmtSmartLeds<'d, LED_BUFFER_SIZE, esp_hal::Blocking, RGB8, color_order::Grb>;
 
-fn white(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
+fn white(led: &mut SmartLedsAdapter<'_>) -> () {
     let mut leds: [RGB8; NUM_LEDS] = [RGB8::default(); NUM_LEDS];
 
     for i in 0..NUM_LEDS {
@@ -114,7 +114,7 @@ fn white(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
     }
 }
 
-fn warm_white(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
+fn warm_white(led: &mut SmartLedsAdapter<'_>) -> () {
     let mut leds: [RGB8; NUM_LEDS] = [RGB8::default(); NUM_LEDS];
 
     for i in 0..NUM_LEDS {
@@ -134,7 +134,7 @@ fn warm_white(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
     }
 }
 
-fn rotate(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
+fn rotate(led: &mut SmartLedsAdapter<'_>) -> () {
     let mut leds: [RGB8; NUM_LEDS] = [RGB8::default(); NUM_LEDS];
 
     let colors: [RGB<u8>; NUM_LEDS_ROUND] = [
@@ -180,7 +180,7 @@ fn rotate(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
     }
 }
 
-fn rocket_start(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
+fn rocket_start(led: &mut SmartLedsAdapter<'_>) -> () {
     let mut leds: [RGB8; NUM_LEDS] = [RGB8::default(); NUM_LEDS];
 
     let colors: [RGB<u8>; NUM_ROUNDS] = [
@@ -226,7 +226,7 @@ fn rocket_start(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
     }
 }
 
-fn rainbow(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
+fn rainbow(led: &mut SmartLedsAdapter<'_>) -> () {
     let mut h: f32 = 0.0;
     let s: f32 = 1.0;
     let v: f32 = 0.1;
@@ -269,9 +269,12 @@ fn handler() {
             .is_interrupt_set()
     }) {
         esp_println::println!("Button was the source of the interrupt");
-        SHOULD_SWITCH.store(true, Ordering::Relaxed);
-        let delay = Delay::new();
-        delay.delay_millis(100);
+        let now_ms = (Instant::now() - Instant::EPOCH).as_millis() as u32;
+        let last_ms = LAST_PRESS_MS.load(Ordering::Relaxed);
+        if last_ms == 0 || now_ms.wrapping_sub(last_ms) >= DEBOUNCE_MS {
+            LAST_PRESS_MS.store(now_ms.max(1), Ordering::Relaxed);
+            SHOULD_SWITCH.store(true, Ordering::Relaxed);
+        }
     } else {
         esp_println::println!("Button was not the source of the interrupt");
     }
