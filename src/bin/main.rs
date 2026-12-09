@@ -13,11 +13,10 @@ use critical_section::Mutex;
 use esp_backtrace as _;
 use esp_hal::delay::Delay;
 use esp_hal::gpio::{Event, Input, InputConfig, Io, Pull};
-use esp_hal::peripherals::Peripherals;
 use esp_hal::{clock::CpuClock, main, rmt::Rmt, time::{Instant, Rate}};
 use esp_hal::{handler, ram};
 use esp_hal_smartled::{RmtSmartLeds, WS2812_TIMING, buffer_size, color_order};
-use palette::{FromColor, Hsv, Srgb, rgb};
+use palette::{FromColor, Hsv, Srgb};
 use smart_leds::SmartLedsWrite;
 use smart_leds::{RGB, RGB8};
 
@@ -28,6 +27,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 //const NUM_LEDS: usize = 36;
 const NUM_LEDS: usize = 56;
 const NUM_LEDS_ROUND: usize = 7;
+#[allow(dead_code)]
 const NUM_ROUNDS: usize = 8;
 
 static BUTTON: Mutex<RefCell<Option<Input>>> = Mutex::new(RefCell::new(None));
@@ -95,6 +95,7 @@ const LED_BUFFER_SIZE: usize = buffer_size::<RGB8>(NUM_LEDS);
 type SmartLedsAdapter<'d> =
     RmtSmartLeds<'d, LED_BUFFER_SIZE, esp_hal::Blocking, RGB8, color_order::Grb>;
 
+#[allow(dead_code)]
 fn white(led: &mut SmartLedsAdapter<'_>) -> () {
     let mut leds: [RGB8; NUM_LEDS] = [RGB8::default(); NUM_LEDS];
 
@@ -180,6 +181,7 @@ fn rotate(led: &mut SmartLedsAdapter<'_>) -> () {
     }
 }
 
+#[allow(dead_code)]
 fn rocket_start(led: &mut SmartLedsAdapter<'_>) -> () {
     let mut leds: [RGB8; NUM_LEDS] = [RGB8::default(); NUM_LEDS];
 

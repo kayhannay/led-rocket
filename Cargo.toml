@@ -1,7 +1,6 @@
 [package]
 edition = "2024"
 name = "led-rocket"
-rust-version = "1.88"
 version = "0.1.0"
 
 [[bin]]
@@ -12,7 +11,6 @@ path = "./src/bin/main.rs"
 esp-hal = { version = "1.0.0", features = ["esp32c3", "log-04", "unstable"] }
 #esp-hal = { version = "1.0.0", features = ["esp32c3", "log-04", "unstable"] }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32c3", "log-04"] }
-esp-rtos = { version = "^0.4.0", features = ["esp32c3", "embassy"] }
 log = "0.4.27"
 critical-section = "1.2.0"
 esp-backtrace = { version = "0.20.0", features = [
