@@ -26,9 +26,9 @@ use smart_leds::{RGB, RGB8};
 esp_bootloader_esp_idf::esp_app_desc!();
 
 //const NUM_LEDS: usize = 36;
-const NUM_LEDS: usize = 72;
-const NUM_LEDS_ROUND: usize = 8;
-const NUM_ROUNDS: usize = 9;
+const NUM_LEDS: usize = 56;
+const NUM_LEDS_ROUND: usize = 7;
+const NUM_ROUNDS: usize = 8;
 
 static BUTTON: Mutex<RefCell<Option<Input>>> = Mutex::new(RefCell::new(None));
 static SHOULD_SWITCH: AtomicBool = AtomicBool::new(false);
@@ -145,7 +145,7 @@ fn rotate(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
         RGB8::new(128, 0, 128),
         RGB8::new(0, 128, 128),
         RGB8::new(128, 64, 0),
-        RGB8::new(64, 128, 64),
+        //RGB8::new(64, 128, 64),
     ];
 
     let mut loop_counter = 0;
@@ -192,7 +192,7 @@ fn rocket_start(led: &mut SmartLedsAdapter<'_, LED_BUFFER_SIZE>) -> () {
         RGB8::new(0, 0, 0),
         RGB8::new(0, 0, 0),
         RGB8::new(0, 0, 0),
-        RGB8::new(0, 0, 0),
+        //RGB8::new(0, 0, 0),
     ];
 
     let mut loop_counter: i8 = NUM_ROUNDS as i8 - 1;
